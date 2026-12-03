@@ -5425,7 +5425,42 @@ const {
           return true;
         }
 
+        // Sticky provenance: editing a voice draft cannot route it through history/memory chat.
+        let nativeVoiceQuestion = null;
+        input.addEventListener("input", () => {
+          if (!input.value.trim()) nativeVoiceQuestion = null;
+        });
+
+        async function sendNativeVoiceQuestion() {
+          if (sending) return;
+          const question = nativeVoiceQuestion;
+          if (input.value.trim() !== nativeVoiceQuestion) {
+            setSendHint("Yalnız Mac’te seçtiğiniz soru gönderilebilir. Klavyeyle yazmak için alanı önce temizleyin.");
+            return;
+          }
+          if (!shouldAttemptRemoteChat()) {
+            setSendHint("Soruyu göndermek için tam erişim modunu seçin."); return;
+          }
+          sending = true; sendBtn.disabled = true;
+          try {
+            const response = await fetch("/api/bridge/voice-question", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ version: 1, question }),
+            });
+            const result = await response.json();
+            if (!response.ok || result.version !== 1 || typeof result.reply !== "string") throw new Error("voice_failed");
+            appendBubble("user", question);
+            appendBubble("lumos", result.reply);
+            if (nativeVoiceQuestion === question) { input.value = ""; nativeVoiceQuestion = null; }
+            setSendHint("");
+          } catch {
+            setSendHint("Soru gönderilemedi. Yerel ses için güvenli bağlantı kullanılamıyor; başka yola geçilmedi.");
+          } finally { sending = false; sendBtn.disabled = false; }
+        }
+
         async function runSend() {
+          if (nativeVoiceQuestion !== null) { await sendNativeVoiceQuestion(); return; }
           const message = input.value.trim();
           const photoFile =
             cameraPhotoInput && cameraPhotoInput.files && cameraPhotoInput.files[0]
@@ -6214,11 +6249,13 @@ const {
 
         const voiceBtn = document.getElementById("panel-voice-input");
         const voiceHint = document.getElementById("panel-voice-hint");
-        const voiceCaptureSupported = !!(
+        const nativeVoice = window.webkit?.messageHandlers?.lumosLocalVoice;
+        const nativeMac = !!nativeVoice || /LumosMac\//.test(navigator.userAgent);
+        const voiceCaptureSupported = !!nativeVoice || (!nativeMac && !!(
           navigator.mediaDevices &&
           typeof navigator.mediaDevices.getUserMedia === "function" &&
           typeof MediaRecorder !== "undefined"
-        );
+        ));
         const VOICE_TITLE_SUPPORTED = () => panelT("panel.modules.chat.compose.voiceTitleSupported");
         const VOICE_ARIA_SUPPORTED = () => panelT("panel.modules.chat.compose.voiceAriaSupported");
         const VOICE_TITLE_UNSUPPORTED = () => panelT("panel.modules.chat.compose.voiceTitleUnsupported");
@@ -6345,7 +6382,28 @@ const {
           }
         }
 
+        async function stopNativeVoice() {
+          voiceTranscribing = true; setVoiceListeningUi(false);
+          if (voiceStopTimer !== null) { clearTimeout(voiceStopTimer); voiceStopTimer = null; }
+          setVoiceHintKey("panel.modules.chat.compose.voiceHints.transcribing");
+          try {
+            const result = await nativeVoice.postMessage("stop");
+            if (!result?.ok || !result.question) throw new Error("no_question");
+            // Never append to an existing draft or retain raw transcript/recording in the DOM.
+            input.value = result.question;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            nativeVoiceQuestion = result.question;
+            clearPanelCameraPhotoSelection(); clearPanelAudioRecordSelection();
+            setSendHint("Mac’te seçilen yalnız bu soru gönderilecek; geçmiş ve hafıza eklenmeyecek.");
+            setVoiceHintKey("panel.modules.chat.compose.voiceHints.added");
+          } catch {
+            setSendHint("Yerel tanıma veya soru seçimi tamamlanmadı. Ses gönderilmedi.");
+            setVoiceHintKey("panel.modules.chat.transcript.failedSpeech");
+          } finally { voiceTranscribing = false; applyVoiceSupportUi(); }
+        }
+
         function stopVoiceCapture() {
+          if (nativeMac) { if (nativeVoice) void stopNativeVoice(); return; }
           if (!voiceRecorder || voiceRecorder.state === "inactive") return;
           const recorder = voiceRecorder;
           voiceStopPending = true;
@@ -6360,6 +6418,19 @@ const {
         }
 
         async function startVoiceCapture() {
+          if (nativeMac) {
+            if (!nativeVoice) return;
+            voiceStartPending = true; applyVoiceSupportUi();
+            try {
+              await nativeVoice.postMessage("start");
+              setVoiceListeningUi(true);
+              setVoiceHintKey("panel.modules.chat.compose.voiceHints.recording");
+              voiceStopTimer = window.setTimeout(stopVoiceCapture, VOICE_CAPTURE_MAX_MS);
+            } catch {
+              setSendHint("Mac mikrofonu kullanılamadı. Ses gönderilmedi.");
+            } finally { voiceStartPending = false; applyVoiceSupportUi(); }
+            return;
+          }
           const transcribeUserBlock = remoteTranscriptionBlocked();
           if (transcribeUserBlock.blocked) {
             setVoiceHintKey(
