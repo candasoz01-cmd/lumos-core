@@ -30,4 +30,7 @@ def test_macos_external_navigation_is_not_silently_cancelled() -> None:
         encoding="utf-8"
     )
 
-    assert "NSWorkspace.shared.open(url)\n        decisionHandler(.cancel)" in source
+    # The policy is exercised by NavigationTests.swift; retain the production
+    # system-browser binding and open-before-cancel contract here.
+    assert "var openExternalURL: (URL) -> Void = { NSWorkspace.shared.open($0) }" in source
+    assert "openExternalURL(url)\n        return .cancel" in source
