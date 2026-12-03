@@ -5,6 +5,7 @@ private let defaultLumosURL = "https://welockai.com/panel?source=desktop"
 
 @MainActor
 final class LumosNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
+    var localVoice: LocalVoice?
     private let allowedHosts = Set(["welockai.com", "www.welockai.com", "127.0.0.1", "localhost"])
 
     func webView(
@@ -17,6 +18,7 @@ final class LumosNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegat
             return
         }
 
+        if navigationAction.targetFrame?.isMainFrame == true { localVoice?.cancel() }
         if url.scheme == "file" || allowedHosts.contains(url.host ?? "") {
             decisionHandler(.allow)
             return
@@ -45,7 +47,8 @@ final class LumosNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegat
         type: WKMediaCaptureType,
         decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
     ) {
-        decisionHandler(.prompt)
+        // Native voice owns microphone capture. Old remote panels cannot upload audio.
+        decisionHandler(type == .camera ? .prompt : .deny)
     }
 
     func webView(
@@ -104,8 +107,21 @@ final class LumosAppDelegate: NSObject, NSApplicationDelegate {
     private let navigationDelegate = LumosNavigationDelegate()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let rawURL = ProcessInfo.processInfo.environment["LUMOS_APP_URL"] ?? defaultLumosURL
+        guard let url = URL(string: rawURL), url.path == "/panel",
+              (url.scheme == "https" && url.host == "welockai.com") ||
+              (url.scheme == "http" && ["127.0.0.1", "localhost"].contains(url.host ?? "")) else {
+            preconditionFailure("Invalid LUMOS_APP_URL")
+        }
         let configuration = WKWebViewConfiguration()
+        let localVoice = LocalVoice(panelURL: url)
+        navigationDelegate.localVoice = localVoice
+        configuration.userContentController.addScriptMessageHandler(localVoice, contentWorld: .page, name: "lumosLocalVoice")
+        #if DEBUG
+        configuration.websiteDataStore = .nonPersistent()
+        #else
         configuration.websiteDataStore = .default()
+        #endif
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.applicationNameForUserAgent = "LumosMac/1.0"
 
@@ -132,12 +148,12 @@ final class LumosAppDelegate: NSObject, NSApplicationDelegate {
         self.window = window
         self.webView = webView
 
-        let rawURL = ProcessInfo.processInfo.environment["LUMOS_APP_URL"] ?? defaultLumosURL
-        guard let url = URL(string: rawURL) else {
-            preconditionFailure("Invalid LUMOS_APP_URL")
-        }
         webView.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData))
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        navigationDelegate.localVoice?.cancel()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
