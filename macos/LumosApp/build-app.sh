@@ -8,11 +8,13 @@ ICONSET="${APP_DIR}/.build/Lumos.iconset"
 ICON_SOURCE="${APP_DIR}/.build/chat-lumos-mark.png"
 SIGNING_IDENTITY="${LUMOS_MAC_SIGNING_IDENTITY:--}"
 
+swift test --package-path "${APP_DIR}"
 swift build --package-path "${APP_DIR}" -c release
 
 rm -rf "${OUTPUT}" "${ICONSET}"
 mkdir -p "${OUTPUT}/Contents/MacOS" "${OUTPUT}/Contents/Resources" "${ICONSET}"
 cp "${APP_DIR}/.build/release/Lumos" "${OUTPUT}/Contents/MacOS/Lumos"
+cp -R "${APP_DIR}/.build/release/LumosApp_Lumos.bundle" "${OUTPUT}/Contents/Resources/"
 cp "${APP_DIR}/Info.plist" "${OUTPUT}/Contents/Info.plist"
 
 qlmanage -t -s 1024 -o "${APP_DIR}/.build" "${ROOT}/ui/public/chat-lumos-mark.svg" >/dev/null 2>&1
