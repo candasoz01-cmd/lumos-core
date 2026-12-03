@@ -13,6 +13,7 @@ swift build --package-path "${APP_DIR}" -c release
 rm -rf "${OUTPUT}" "${ICONSET}"
 mkdir -p "${OUTPUT}/Contents/MacOS" "${OUTPUT}/Contents/Resources" "${ICONSET}"
 cp "${APP_DIR}/.build/release/Lumos" "${OUTPUT}/Contents/MacOS/Lumos"
+cp -R "${APP_DIR}/.build/release/LumosApp_Lumos.bundle" "${OUTPUT}/Contents/Resources/"
 cp "${APP_DIR}/Info.plist" "${OUTPUT}/Contents/Info.plist"
 
 qlmanage -t -s 1024 -o "${APP_DIR}/.build" "${ROOT}/ui/public/chat-lumos-mark.svg" >/dev/null 2>&1

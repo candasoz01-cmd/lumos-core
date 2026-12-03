@@ -8,6 +8,6 @@ let package = Package(
         .executable(name: "Lumos", targets: ["Lumos"]),
     ],
     targets: [
-        .executableTarget(name: "Lumos"),
+        .executableTarget(name: "Lumos", resources: [.copy("Resources/local_voice.py")]),
     ]
 )
