@@ -6,6 +6,7 @@ private let defaultLumosURL = "https://welockai.com/panel?source=desktop"
 @MainActor
 final class LumosNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
     var localVoice: LocalVoice?
+    var openExternalURL: (URL) -> Void = { NSWorkspace.shared.open($0) }
     private let allowedHosts = Set(["welockai.com", "www.welockai.com", "127.0.0.1", "localhost"])
 
     func webView(
@@ -18,14 +19,16 @@ final class LumosNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegat
             return
         }
 
-        if navigationAction.targetFrame?.isMainFrame == true { localVoice?.cancel() }
-        if url.scheme == "file" || allowedHosts.contains(url.host ?? "") {
-            decisionHandler(.allow)
-            return
-        }
+        decisionHandler(navigationPolicy(for: url, isMainFrame: navigationAction.targetFrame?.isMainFrame == true))
+    }
 
-        NSWorkspace.shared.open(url)
-        decisionHandler(.cancel)
+    func navigationPolicy(for url: URL, isMainFrame: Bool) -> WKNavigationActionPolicy {
+        if url.scheme == "file" || allowedHosts.contains(url.host ?? "") {
+            if isMainFrame { localVoice?.cancel() }
+            return .allow
+        }
+        openExternalURL(url)
+        return .cancel
     }
 
     func webView(
@@ -35,7 +38,7 @@ final class LumosNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegat
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         if let url = navigationAction.request.url {
-            NSWorkspace.shared.open(url)
+            openExternalURL(url)
         }
         return nil
     }
