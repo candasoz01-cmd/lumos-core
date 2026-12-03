@@ -9,6 +9,6 @@ let package = Package(
     ],
     targets: [
         .executableTarget(name: "Lumos", resources: [.copy("Resources/local_voice.py")]),
-        .testTarget(name: "LumosTests", dependencies: ["Lumos"]),
+        .testTarget(name: "LumosTests", dependencies: ["Lumos"], path: "tests/LumosTests"),
     ]
 )
