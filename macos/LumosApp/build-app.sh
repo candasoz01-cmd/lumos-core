@@ -8,6 +8,7 @@ ICONSET="${APP_DIR}/.build/Lumos.iconset"
 ICON_SOURCE="${APP_DIR}/.build/chat-lumos-mark.png"
 SIGNING_IDENTITY="${LUMOS_MAC_SIGNING_IDENTITY:--}"
 
+swift test --package-path "${APP_DIR}"
 swift build --package-path "${APP_DIR}" -c release
 
 rm -rf "${OUTPUT}" "${ICONSET}"
