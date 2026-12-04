@@ -182,11 +182,16 @@ def test_ensure_delete_permanent_disabled_noop(monkeypatch: pytest.MonkeyPatch) 
     assert result.reason == REASON_CONFIRMATION_DISABLED
 
 
-def test_ensure_delete_permanent_legacy_confirm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ensure_delete_permanent_legacy_confirm_does_not_grant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("LUMOS_CONFIRMATION_ENABLED", "true")
     scope = {"id": "dp1"}
     result = ensure_delete_permanent_confirmation({}, scope, base_dir=tmp_path, legacy_confirm=True)
-    assert result.allowed
+    assert not result.allowed
+    assert result.reason == "confirmation_required"
+    pending_dir = tmp_path / "pending_confirmations"
+    assert not pending_dir.exists() or not any(pending_dir.iterdir())
 
 
 def test_ensure_delete_permanent_requires_grant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

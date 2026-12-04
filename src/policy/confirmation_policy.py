@@ -419,8 +419,9 @@ def ensure_delete_permanent_confirmation(
 ) -> ConfirmationResult:
     """
     PR-C2: delete_permanent panel yolu confirmation enforcement.
-    Devre dışıyken no-op. Aktifken confirmation_id → check+consume;
-    confirm=true legacy alias → request+consume; aksi halde confirmation_required.
+    Devre dışıyken no-op. Aktifken yalnız confirmation_id → check+consume.
+    ``legacy_confirm`` (istek gövdesindeki confirm=true) tek başına yetki vermez:
+    kayıt açmaz, tüketmez; confirmation_required döner.
     """
     if not is_confirmation_enabled():
         return ConfirmationResult(True, REASON_CONFIRMATION_DISABLED)
@@ -446,17 +447,8 @@ def ensure_delete_permanent_confirmation(
             return ConfirmationResult(True, "")
         return ConfirmationResult(False, REASON_CONFIRMATION_REQUIRED)
 
-    if legacy_confirm:
-        pending = request_confirmation(DELETE_PERMANENT_ACTION, scope, base_dir=base)
-        if consume_confirmation(
-            pending.confirmation_id,
-            scope_hash,
-            base_dir=base,
-            granted_by=GRANTED_BY_PANEL,
-        ):
-            return ConfirmationResult(True, "")
-        return ConfirmationResult(False, REASON_CONFIRMATION_REQUIRED)
-
+    # legacy_confirm bilinçli olarak yok sayılır: istemcinin kendi beyanı onay değildir.
+    del legacy_confirm
     return ConfirmationResult(False, REASON_CONFIRMATION_REQUIRED)
 
 
