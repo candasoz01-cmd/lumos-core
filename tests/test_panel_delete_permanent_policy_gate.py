@@ -212,7 +212,7 @@ def test_delete_permanent_enabled_requires_confirmation(tmp_path, monkeypatch) -
     assert trash_path.is_file()
 
 
-def test_delete_permanent_enabled_legacy_confirm_alias(tmp_path, monkeypatch) -> None:
+def test_delete_permanent_enabled_legacy_confirm_alone_is_blocked(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("LUMOS_MODE", "online")
     monkeypatch.setenv("LUMOS_SESSION_UNLOCKED", "true")
     monkeypatch.setenv("LUMOS_CONFIRMATION_ENABLED", "true")
@@ -224,9 +224,9 @@ def test_delete_permanent_enabled_legacy_confirm_alias(tmp_path, monkeypatch) ->
         confirm=True,
         runtime_unlocked=True,
     )
-    assert status == "allowed"
-    assert deleted is True
-    assert not trash_path.is_file()
+    assert status == "confirmation_blocked:confirmation_required"
+    assert deleted is False
+    assert trash_path.is_file()
 
 
 def test_delete_permanent_enabled_grant_consume(tmp_path, monkeypatch) -> None:
