@@ -505,7 +505,7 @@ test("hosted chat calls OpenAI first without exposing its key", async () => {
   }
 });
 
-test("hosted chat falls back to Google when OpenAI is unavailable", async () => {
+test("hosted chat does not fall back to Google when OpenAI is unavailable", async () => {
   process.env.LUMOS_AUTH_STATE_SECRET = "test-only-secret-32-characters-minimum";
   process.env.OPENAI_API_KEY = "private-openai-test-key";
   process.env.LUMOS_GOOGLE_GEMINI_API_KEY = "private-google-test-key";
@@ -514,7 +514,7 @@ test("hosted chat falls back to Google when OpenAI is unavailable", async () => 
   const urls = [];
   globalThis.fetch = async (url) => {
     urls.push(String(url));
-    if (String(url).includes("api.openai.com")) return { ok: false };
+    if (String(url).includes("api.openai.com")) return { ok: false, status: 503 };
     return {
       ok: true,
       async json() {
@@ -532,11 +532,11 @@ test("hosted chat falls back to Google when OpenAI is unavailable", async () => 
       },
       res,
     );
-    assert.equal(res.statusCode, 200);
-    // PR-005: yedeğe düşüldüğü iki ayrı çağrıdan anlaşılır, yanıt gövdesinden değil.
-    assert.equal("provider" in res.payload, false);
-    assert.equal(res.payload.reply, "Yedek yanıt");
-    assert.equal(urls.length, 2);
+    assert.equal(res.statusCode, 502);
+    assert.deepEqual(res.payload, { error: "model_unavailable", errorKind: "model_error" });
+    // Fail-closed: yalnız OpenAI çağrılır, Google'a hiç gidilmez.
+    assert.equal(urls.length, 1);
+    assert.equal(urls.some((url) => url.includes("googleapis.com")), false);
   } finally {
     globalThis.fetch = originalFetch;
     delete process.env.LUMOS_AUTH_STATE_SECRET;
