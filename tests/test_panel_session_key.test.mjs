@@ -138,7 +138,11 @@ test("readiness separates configured keys from login and returns no secret value
   assert.equal((await read()).panel_configured, true);
   delete process.env.OPENAI_API_KEY;
   process.env.LUMOS_GOOGLE_GEMINI_API_KEY = randomBytes(32).toString("hex");
-  assert.equal((await read()).panel_configured, true);
+  const geminiOnly = await read();
+  assert.equal(geminiOnly.has_model_key, false);
+  assert.equal(geminiOnly.panel_configured, false);
+  delete process.env.LUMOS_GOOGLE_GEMINI_API_KEY;
+  process.env.OPENAI_API_KEY = randomBytes(32).toString("hex");
   delete process.env.LUMOS_ID_SECRET;
   const missingIdentity = await read();
   assert.equal(missingIdentity.live_login, true);

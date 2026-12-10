@@ -5,8 +5,8 @@ import { sealSession } from '../api/_lib/lumos_session.js';
 
 const envKeys = ['LUMOS_AUTH_STATE_SECRET','LUMOS_AXIOM_TOKEN','LUMOS_AXIOM_DATASET','OPENAI_API_KEY','LUMOS_GOOGLE_GEMINI_API_KEY','BRIDGE_UPSTREAM_URL','KANDO_BRIDGE_SECRET','LUMOS_MEMORY_LOOKUP_URL','LUMOS_MEMORY_SERVICE_TOKEN','SENTRY_DSN'];
 function response() { return {statusCode:0, setHeader(){}, status(code){this.statusCode=code;return this;}, json(payload){this.payload=payload;return this;}, end(){return this;}}; }
-async function scenario({message='Private request content',mode='hosted_chat',status=200,auth=true,fallback=false,modelFailure=false,axiomFailure=false,invalid=false,axiomStatus=200,axiomConfigured=true,axiomPending=false,axiomTimeout=false}) {
- const saved=Object.fromEntries(envKeys.map(k=>[k,process.env[k]])); const originalFetch=globalThis.fetch; const events=[];
+async function scenario({message='Private request content',mode='hosted_chat',status=200,auth=true,withGeminiKey=false,modelFailure=false,axiomFailure=false,invalid=false,axiomStatus=200,axiomConfigured=true,axiomPending=false,axiomTimeout=false}) {
+ const saved=Object.fromEntries(envKeys.map(k=>[k,process.env[k]])); const originalFetch=globalThis.fetch; const events=[]; const urls=[];
  const contextKey=Symbol.for('@vercel/request-context'); const savedContext=globalThis[contextKey];
  const background=[]; let releaseAxiom; let axiomSettled=false; let axiomSignal;
  globalThis[contextKey]={get:()=>({waitUntil(promise){background.push(promise);}})};
@@ -16,9 +16,10 @@ async function scenario({message='Private request content',mode='hosted_chat',st
   if(axiomConfigured) process.env.LUMOS_AXIOM_TOKEN='test-only-axiom-token';
   process.env.LUMOS_AXIOM_DATASET='lumos-test';
   process.env.OPENAI_API_KEY='test-only-openai-token';
-  if(fallback) process.env.LUMOS_GOOGLE_GEMINI_API_KEY='test-only-gemini-token';
+  if(withGeminiKey) process.env.LUMOS_GOOGLE_GEMINI_API_KEY='test-only-gemini-token';
   const sealed=sealSession({sid:'private-session',sub:'private-subject',name:'Private Name',email:'private@example.test',provider:'google_web',exp:Math.floor(Date.now()/1000)+60});
   globalThis.fetch=async(url,init)=>{
+   urls.push(String(url));
    if(String(url).includes('api.axiom.co')) {
     assert.equal(String(url),'https://api.axiom.co/v1/datasets/lumos-test/ingest');
     assert.equal(init.headers.Authorization,'Bearer test-only-axiom-token');
@@ -33,7 +34,7 @@ async function scenario({message='Private request content',mode='hosted_chat',st
     if(axiomFailure) throw new Error('simulated transport failure');
     return {ok:axiomStatus===200,status:axiomStatus};
    }
-   if(modelFailure || (fallback && String(url).includes('api.openai.com'))) return {ok:false,status:503};
+   if(modelFailure || (withGeminiKey && String(url).includes('api.openai.com'))) return {ok:false,status:503};
    if(String(url).includes('api.openai.com')) return {ok:true,json:async()=>({output:[{content:[{type:'output_text',text:'Private generated answer'}]}]})};
    return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'Private generated answer'}]}}]})};
   };
@@ -47,6 +48,7 @@ async function scenario({message='Private request content',mode='hosted_chat',st
    ]);
   } finally {clearTimeout(responseDeadline);}
   assert.equal(res.statusCode,status);
+  if(withGeminiKey) assert.equal(urls.some(u=>u.includes('googleapis.com')),false,'a configured Gemini key is never called');
   if(status===200) {
    assert.equal(background.length,1,'telemetry is registered with the Vercel request lifetime');
    if(axiomPending || axiomTimeout) {
@@ -74,7 +76,7 @@ async function scenario({message='Private request content',mode='hosted_chat',st
  }
 }
 test('model reply emits exactly one content-free success event',()=>scenario({}));
-test('fallback reply counts once after provider failure',()=>scenario({fallback:true}));
+test('provider failure does not fall back to another provider and does not count',()=>scenario({withGeminiKey:true,status:502}));
 test('local replies have a separate counter',()=>scenario({message:'Saat kaç?',mode:'hosted_local'}));
 test('identity replies have a separate counter without identity metadata',()=>scenario({message:'Beni tanıyor musun?',mode:'hosted_identity_status'}));
 test('memory status replies have a separate counter without memory content',()=>scenario({message:'Bunu hatırla: Private preference',mode:'hosted_memory_status'}));

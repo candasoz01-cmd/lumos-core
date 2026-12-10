@@ -1,11 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 import {
-  buildGeminiRequest,
   buildOpenAIRequest,
-  geminiReply,
-  hostedGeminiKey,
   hostedOpenAIKey,
-  HOSTED_MODEL,
   identityStatusReply,
   loadHostedUserContext,
   localTimeReply,
@@ -41,34 +37,6 @@ async function callOpenAI(body, context) {
   }
   const reply = openAIReply(await upstream.json());
   return reply ? { reply, provider: "openai", model: OPENAI_HOSTED_MODEL } : null;
-}
-
-async function callGemini(body, context) {
-  const apiKey = hostedGeminiKey();
-  if (!apiKey) return null;
-  const upstream = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${HOSTED_MODEL}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify(buildGeminiRequest(body, context)),
-      signal: AbortSignal.timeout(25000),
-    },
-  );
-  if (!upstream.ok) {
-    await captureError(new Error("integration_google_gemini_error"), {
-      route: ROUTE,
-      provider: "google",
-      errorCode: "integration_error",
-      upstreamStatus: upstream.status,
-    });
-    return null;
-  }
-  const reply = geminiReply(await upstream.json());
-  return reply ? { reply, provider: "google", model: HOSTED_MODEL } : null;
 }
 
 // Count generated API replies by server-selected mode; never include user content or identity.
@@ -121,7 +89,7 @@ export default async function handler(req, res) {
   const localReply = localTimeReply(message);
   if (localReply) return successfulReply(res, { reply: localReply, mode: "hosted_local", identity });
 
-  if (!hostedOpenAIKey() && !hostedGeminiKey()) {
+  if (!hostedOpenAIKey()) {
     await captureError(new Error("model_unconfigured"), { route: ROUTE, errorCode: "model_unconfigured" });
     return res.status(503).json({ error: "model_unconfigured", errorKind: "model_error" });
   }
@@ -134,7 +102,7 @@ export default async function handler(req, res) {
       await captureError(e, { route: ROUTE, provider: "openai", errorCode: "integration_exception" });
       answer = null;
     }
-    if (!answer) answer = await callGemini(body, userContext);
+    // Fail-closed: OpenAI hata verir, istisna fırlatır veya boş dönerse başka sağlayıcıya geçilmez.
     if (!answer) {
       await captureError(new Error("model_unavailable"), { route: ROUTE, errorCode: "model_unavailable" });
       return res.status(502).json({ error: "model_unavailable", errorKind: "model_error" });
