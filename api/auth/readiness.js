@@ -16,10 +16,7 @@ export default async function handler(req, res) {
   const identityDedicated = (process.env.LUMOS_ID_SECRET || "").trim();
   const memoryUrl = (process.env.LUMOS_MEMORY_LOOKUP_URL || "").trim();
   const memoryToken = (process.env.LUMOS_MEMORY_SERVICE_TOKEN || "").trim();
-  const hasModelKey = Boolean(
-    (process.env.OPENAI_API_KEY || "").trim() ||
-    (process.env.LUMOS_GOOGLE_GEMINI_API_KEY || "").trim()
-  );
+  const hasModelKey = Boolean((process.env.OPENAI_API_KEY || "").trim());
   // Bu isteğin alan adı için seçilen callback (start/callback ile aynı kural).
   const redirect = redirectUri(req);
   const live =

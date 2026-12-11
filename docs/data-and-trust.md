@@ -2,8 +2,8 @@
 
 | Alan | Değer |
 | --- | --- |
-| Durum | Kod envanteri — 2026-10-05; kaynak 39effc6 |
-| Kapsam | Canlı uygulama kaynağı olarak doğrulanan 39effc6 sürümünde okunan yollar. Ortam ayarları ve harici servis davranışları ayrıca doğrulanmadı. Başka bir kurulum ek servis bağlarsa bu sayfa onu kapsamaz. |
+| Durum | Kod envanteri — 2026-10-05; kaynak 39effc6. Sohbet yedek sağlayıcı değişikliği 39effc6 sonrasındadır ve canlıda doğrulanmadı |
+| Kapsam | Canlı uygulama kaynağı olarak doğrulanan 39effc6 sürümünde okunan yollar. Ortam ayarları ve harici servis davranışları ayrıca doğrulanmadı. Başka bir kurulum ek servis bağlarsa bu sayfa onu kapsamaz. Sohbet yolunu anlatan bölümler 39effc6 sonrasındaki davranışı yansıtır; bu değişiklik canlı uygulamada doğrulanmadı. |
 | Public özet | [`ui/src/pages/data-and-trust.astro`](../ui/src/pages/data-and-trust.astro) |
 
 Bu belge, Lumos’un bugün yaptığı veri işlemlerini dosya ve işlev adıyla yazar. Kodda olmayan bir mekanizma burada “uygulanır” denmez.
@@ -20,7 +20,7 @@ Bu belge ve `/data-and-trust` sayfası teknik envanterdir; hukuki gizlilik bildi
 | Google erişim belirteci saklanmaz | `api/auth/google/callback.js` | Userinfo çağrısından sonra `access_token` çereze yazılmaz. |
 | Mühürlü oturum | `api/_lib/lumos_session.js` | Çerez `lumos_session`, HttpOnly, Secure, SameSite=Lax, `Max-Age` 604800 saniye. İddialar: `sid`, `lumos_id`, `sub`, `email`, `name`, `picture`, `door`, `provider`, `package`, `iat`, `exp`. |
 | Çıkış | `api/auth/logout.js` | Bu tarayıcıdaki oturum ve köprü vekil çerezlerini temizler. `session_version` artırımı veya kopyalanmış belirteçleri topluca geçersiz kılma bu sürümde yoktur. |
-| İleti sınırı | `buildOpenAIRequest`, `buildGeminiRequest` | İleti en fazla 8000 karakter. Geçmiş son 12 tur, tur başına 4000 karakter. İsteğe bağlı görsel en fazla 380000 karakter. |
+| İleti sınırı | `buildOpenAIRequest` | İleti en fazla 8000 karakter. Geçmiş son 12 tur, tur başına 4000 karakter. İsteğe bağlı görsel en fazla 380000 karakter. |
 | Hafıza özeti sınırı | `cleanMemoryItems` | Yüklü hafızadan en fazla 12 özet, her biri 1000 karakter, model isteğine eklenir. |
 | OpenAI `store: false` | `buildOpenAIRequest` | `OPENAI_API_KEY` varsa istek `https://api.openai.com/v1/responses` adresine gider ve gövdede `store: false` bulunur. Bu alan, sağlayıcının kopya tutmadığının doğrulaması değildir. |
 | Sağlayıcı adı yanıtta yok | `api/bridge/chat.js` | Kullanıcıya dönen JSON, `provider` ve `model` alanlarını çıkarır. |
@@ -46,7 +46,7 @@ Bu belge ve `/data-and-trust` sayfası teknik envanterdir; hukuki gizlilik bildi
 
 ## Model isteğine giren veriler
 
-`buildOpenAIRequest` ve `buildGeminiRequest`, `identityInstruction` ile her isteğe şunları ekler:
+`buildOpenAIRequest`, `identityInstruction` ile her isteğe şunları ekler:
 
 | Veri | Kaynak | Sınır |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ Hafıza, sohbet işleyicisinden ayrı bir saklama ve işleme katmanıdır (`call
 | --- | --- |
 | Ülkeye göre hukuk motoru, saklama yeri veya yurt dışı aktarım kuralı | Bu sürümde yok. Sohbet yolunda ülke profili ve sağlayıcı politika kaydı kapısı da yoktur. |
 | Tam maskeleme sistemi | Bu sürümün sohbet yolunda otomatik e-posta, telefon ve kimlik benzeri dizi değiştirme uygulanmamıştır. |
-| Gemini çağrısında `store: false` karşılığı | `buildGeminiRequest` bu alanı koymaz. Anahtar varsa istek `generativelanguage.googleapis.com` adresine gider. |
+| Başka bir model sağlayıcısına geçiş | Sohbet yolu yalnız OpenAI’yi çağırır; hata, istisna veya boş yanıtta başka sağlayıcıya geçilmez (502). `hosted_lumos.js` içindeki `buildGeminiRequest` sohbet yolundan çağrılmaz. |
 | Sağlayıcının saklama, eğitim veya silme API’si | Bu kodla doğrulanmıyor; sağlayıcı kopyası silinmiş sayılmaz. |
 | Hafıza servisinin saklama süresi ve konumu | Servis bu depoda yok; doğrulanmıyor. |
 | Sunucuda çıkışa bağlı oturum iptali | Bu sürümde `session_version` mekanizması yoktur. |
@@ -130,16 +130,15 @@ Kullanıcı iletisi
 → lumos_id uyuşuyor mu (değilse 409)
 → "hatırla" ise ve hafıza servisi onaylıysa en fazla 1000 karakter yazılır; değilse yazılmaz
 → "hatırla" iletisi, "ben kimim" ve saat soruları model çağrısı olmadan yanıtlanır
-→ hiç model anahtarı yoksa 503 (model çağrısı yok)
+→ OpenAI anahtarı yoksa 503 (model çağrısı yok; yalnız başka bir sağlayıcının anahtarı yeterli değil)
 → ileti 8000, geçmiş 12×4000, görsel 380000 karakterle kesilir; ad, sağlayıcı, hafıza durumu ve özetler eklenir
 → OPENAI_API_KEY varsa Responses API (store: false)
-→ OpenAI hata dönerse, istisna fırlatırsa veya boş yanıt verirse ve Gemini anahtarı varsa generateContent (store alanı yok)
-→ ikisi de yanıt üretmezse 502
+→ OpenAI hata dönerse, istisna fırlatırsa veya boş yanıt verirse başka sağlayıcıya geçilmez → 502
 → provider ve model JSON'dan çıkarılır
 → kullanıcı
 ```
 
-İkinci çağrı, birincisi hata verir, istisna fırlatır veya boş dönerse kullanılan yedektir. Bu sürümde çağrı öncesi ülke/sağlayıcı politika kapısı yoktur.
+Sohbet tek bir model çağrısı yapar; yedek sağlayıcı yoktur. Bu sürümde çağrı öncesi ülke/sağlayıcı politika kapısı yoktur.
 
 ## Yerel sohbet günlüğü
 
